@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Enricher — Indian Company Data</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #f0efe9;
+    --border: rgba(0,0,0,0.09);
+    --border-med: rgba(0,0,0,0.15);
+    --text: #1a1917;
+    --text-2: #6b6a65;
+    --text-3: #a09f9a;
+    --green: #1a6b4a;
+    --green-bg: #e8f5ee;
+    --green-border: #b3ddc6;
+    --red: #9b2f2f;
+    --red-bg: #fceaea;
+    --amber: #7a4a10;
+    --amber-bg: #fdf0da;
+    --blue: #1a4a8a;
+    --blue-bg: #e8f0fb;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --sidebar: 260px;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Top nav ── */
+  nav {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 28px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .nav-logo { display: flex; align-items: center; gap: 10px; }
+  .nav-logo-icon {
+    width: 30px; height: 30px;
+    background: #1a6b4a;
+    border-radius: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    padding: 6px;
+  }
+  .nav-logo-icon span {
+    background: rgba(255,255,255,0.5);
+    border-radius: 2px;
+  }
+  .nav-logo-icon span:first-child,
+  .nav-logo-icon span:last-child { background: rgba(255,255,255,0.9); }
+  .nav-logo-text { font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .nav-logo-sub { font-size: 12px; color: var(--text-2); margin-left: 4px; }
+  .nav-pill {
+    font-size: 11px; font-family: var(--mono);
+    padding: 4px 10px;
+    border: 1px solid var(--border-med);
+    border-radius: 99px;
+    color: var(--text-2);
+  }
+
+  /* ── App shell ── */
+  .app {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    min-height: calc(100vh - 54px);
+  }
+
+  /* ── Sidebar ── */
+  aside {
+    width: var(--sidebar);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 14px;
+    gap: 24px;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+
+  .sec-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    padding: 0 6px;
+    margin-bottom: 4px;
+  }
+
+  .step-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+  .step-item:hover { background: var(--surface-2); }
+  .step-item.active {
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+  .step-num {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 500;
+    flex-shrink: 0;
+    transition: background 0.2s, color 0.2s;
+  }
+  .step-num.wait { background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); }
+  .step-num.active-dot { background: var(--text); color: var(--surface); }
+  .step-num.done { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .step-meta { flex: 1; min-width: 0; }
+  .step-name { font-size: 13px; font-weight: 500; color: var(--text); }
+  .step-desc { font-size: 11px; color: var(--text-2); margin-top: 1px; }
+
+  .fields-list { display: flex; flex-direction: column; gap: 2px; }
+  .field-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 6px;
+    border-radius: 6px;
+  }
+  .field-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+  .field-name-text { font-size: 12px; color: var(--text-2); }
+
+  .api-notice {
+    margin-top: auto;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-size: 11px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+  .api-notice strong { color: var(--text); font-weight: 500; }
+
+  /* ── Main ── */
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar-title { font-size: 15px; font-weight: 500; }
+  .topbar-sub { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .status-chip {
+    font-size: 11px; font-family: var(--mono);
+    padding: 4px 10px; border-radius: 99px;
+    border: 1px solid var(--border-med);
+    color: var(--text-2);
+    background: var(--surface-2);
+  }
+  .status-chip.running { background: var(--blue-bg); color: var(--blue); border-color: rgba(26,74,138,0.2); }
+  .status-chip.done { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+  .status-chip.paused { background: var(--amber-bg); color: var(--amber); border-color: rgba(122,74,16,0.2); }
+
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .card-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title { font-size: 13px; font-weight: 500; }
+  .card-body { padding: 14px 16px; }
+
+  /* ── Form elements ── */
+  label.field-label {
+    font-size: 11px;
+    color: var(--text-2);
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 500;
+  }
+  input[type=text], input[type=password], input[type=number] {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: var(--sans);
+    border: 1px solid var(--border-med);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input[type=password] { font-family: var(--mono); letter-spacing: 0.05em; }
+  input:focus { border-color: rgba(0,0,0,0.3); box-shadow: 0 0 0 3px rgba(0,0,0,0.05); }
+
+  .input-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+  /* ── Upload zone ── */
+  .upload-zone {
+    border: 1.5px dashed var(--border-med);
+    border-radius: var(--radius);
+    padding: 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .upload-zone:hover { background: var(--surface-2); border-color: rgba(0,0,0,0.2); }
+  .upload-zone.drag { background: var(--green-bg); border-color: var(--green-border); }
+  .upload-icon {
+    width: 36px; height: 36px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-med);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 10px;
+  }
+  .upload-title { font-size: 13px; font-weight: 500; color: var(--text); }
+  .upload-sub { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+  .file-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    border-radius: 99px;
+    font-size: 12px;
+    color: var(--green);
+    margin-top: 10px;
+    font-weight: 500;
+  }
+
+  /* ── Stats ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .stat-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .stat-val { font-size: 28px; font-weight: 300; letter-spacing: -0.02em; color: var(--text); line-height: 1; }
+  .stat-val.g { color: var(--green); }
+  .stat-val.r { color: var(--red); }
+  .stat-val.a { color: var(--amber); }
+  .stat-lbl { font-size: 11px; color: var(--text-2); margin-top: 4px; }
+
+  /* ── Progress ── */
+  .prog-track {
+    height: 4px;
+    background: var(--surface-2);
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 10px 0;
+  }
+  .prog-fill {
+    height: 100%;
+    background: var(--green);
+    border-radius: 99px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  /* ── Log ── */
+  .log-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--text-2);
+    height: 120px;
+    overflow-y: auto;
+    line-height: 1.7;
+  }
+  .ll { display: block; }
+  .ll.ok { color: var(--green); }
+  .ll.er { color: var(--red); }
+  .ll.in { color: var(--blue); }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-family: var(--sans);
+    font-weight: 500;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: opacity 0.15s, background 0.15s;
+    border: 1px solid var(--border-med);
+    background: var(--surface);
+    color: var(--text);
+  }
+  button:hover:not(:disabled) { background: var(--surface-2); }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.primary {
+    background: var(--text);
+    color: var(--surface);
+    border-color: var(--text);
+  }
+  button.primary:hover:not(:disabled) { opacity: 0.85; background: var(--text); }
+  button.danger { color: var(--red); border-color: rgba(155,47,47,0.2); }
+  button.success { color: var(--green); border-color: var(--green-border); background: var(--green-bg); }
+  button.success:hover:not(:disabled) { background: #d4eddf; }
+
+  /* ── Table ── */
+  .tbl-wrap { overflow: auto; max-height: 240px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+  th {
+    text-align: left; font-size: 11px; font-weight: 500;
+    color: var(--text-2);
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0;
+    background: var(--surface);
+    white-space: nowrap;
+  }
+  td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface-2); }
+  .bdg {
+    display: inline-block;
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-weight: 500;
+  }
+  .bdg-done { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .bdg-err { background: var(--red-bg); color: var(--red); border: 1px solid rgba(155,47,47,0.2); }
+  .bdg-run { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(26,74,138,0.2); }
+  .bdg-pend { background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); }
+
+  /* ── Link ── */
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ── Panels ── */
+  .panel { display: none; flex-direction: column; gap: 14px; }
+  .panel.active { display: flex; }
+
+  /* ── Responsive note ── */
+  .hint {
+    font-size: 11px;
+    color: var(--text-3);
+    padding: 8px 0 0;
+    line-height: 1.6;
+  }
+
+  /* ── Footer ── */
+  footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 10px 28px;
+    font-size: 11px;
+    color: var(--text-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-med); border-radius: 99px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <div class="nav-logo-icon">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <span class="nav-logo-text">Enricher</span>
+    <span class="nav-logo-sub">Indian company data</span>
+  </div>
+  <span class="nav-pill">Powered by Claude + web search</span>
+</nav>
+
+<div class="app">
+
+  <!-- ── Sidebar ── -->
+  <aside>
+    <div>
+      <div class="sec-label">Steps</div>
+      <div class="step-item active" onclick="showPanel('config')" id="si-config">
+        <div class="step-num active-dot" id="d1">1</div>
+        <div class="step-meta">
+          <div class="step-name">Configure</div>
+          <div class="step-desc">API key + upload file</div>
+        </div>
+      </div>
+      <div class="step-item" onclick="showPanel('run')" id="si-run">
+        <div class="step-num wait" id="d2">2</div>
+        <div class="step-meta">
+          <div class="step-name">Run enrichment</div>
+          <div class="step-desc">Process companies</div>
+        </div>
+      </div>
+      <div class="step-item" onclick="showPanel('results')" id="si-results">
+        <div class="step-num wait" id="d3">3</div>
+        <div class="step-meta">
+          <div class="step-name">Review &amp; export</div>
+          <div class="step-desc">Download enriched file</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-label">Fields enriched</div>
+      <div class="fields-list">
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">Business vertical</div></div>
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">Sub-vertical</div></div>
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">Workforce size</div></div>
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">HQ city</div></div>
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">Founded year</div></div>
+        <div class="field-row"><div class="field-dot"></div><div class="field-name-text">Revenue range</div></div>
+      </div>
+    </div>
+
+    <div class="api-notice">
+      <strong>Privacy note:</strong> Your API key is used only in your browser and sent directly to api.anthropic.com. It is never stored or logged anywhere.
+    </div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main>
+    <div class="topbar">
+      <div>
+        <div class="topbar-title" id="panel-title">Configure</div>
+        <div class="topbar-sub" id="panel-sub">Set up your API key and upload your company list</div>
+      </div>
+      <div class="topbar-right">
+        <span class="status-chip" id="status-chip">Not started</span>
+        <button onclick="showPanel('run')" id="btn-next">Next &rarr;</button>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- ── Panel: Configure ── -->
+      <div class="panel active" id="panel-config">
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Anthropic API key</span>
+            <a href="https://console.anthropic.com" target="_blank" style="font-size:11px;">Get a key ↗</a>
+          </div>
+          <div class="card-body">
+            <label class="field-label">Paste your key below</label>
+            <input type="password" id="api-key" placeholder="sk-ant-api03-…" oninput="checkReady()"/>
+            <div class="hint">Your key is used solely to call the Anthropic API from your browser. Never stored anywhere.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-title">Upload company list</span></div>
+          <div class="card-body">
+            <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-in').click()">
+              <div class="upload-icon">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                  <path d="M9 2v10M5 6l4-4 4 4M2 14h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="upload-title">Click to upload or drag &amp; drop</div>
+              <div class="upload-sub">.xlsx or .xls — must have a <strong>"Company Name"</strong> column</div>
+              <div id="file-tag-wrap"></div>
+              <input type="file" id="file-in" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this.files[0])"/>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-title">Batch settings</span></div>
+          <div class="card-body">
+            <div class="input-grid">
+              <div>
+                <label class="field-label">Start row</label>
+                <input type="number" id="start-row" value="1" min="1"/>
+              </div>
+              <div>
+                <label class="field-label">End row</label>
+                <input type="text" id="end-row" value="all"/>
+              </div>
+              <div>
+                <label class="field-label">Concurrency (1–5)</label>
+                <input type="number" id="concurrency" value="3" min="1" max="5"/>
+              </div>
+            </div>
+            <div class="hint">Use start/end row to process in chunks and resume if interrupted. Higher concurrency = faster processing, but increases the chance of hitting API rate limits.</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button class="primary" onclick="goToRun()" id="btn-go" disabled>Continue to enrichment &rarr;</button>
+        </div>
+
+      </div>
+
+      <!-- ── Panel: Run ── -->
+      <div class="panel" id="panel-run">
+
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-val" id="s-total">—</div><div class="stat-lbl">Total companies</div></div>
+          <div class="stat-card"><div class="stat-val g" id="s-done">0</div><div class="stat-lbl">Enriched</div></div>
+          <div class="stat-card"><div class="stat-val r" id="s-err">0</div><div class="stat-lbl">Errors</div></div>
+          <div class="stat-card"><div class="stat-val a" id="s-eta">—</div><div class="stat-lbl">Est. time left</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Progress</span>
+            <span style="font-size:12px;color:var(--text-2);font-family:var(--mono)" id="pct-lbl">0%</span>
+          </div>
+          <div class="card-body">
+            <div class="prog-track"><div class="prog-fill" id="prog"></div></div>
+            <div style="margin:12px 0 8px;">
+              <div style="font-size:11px;font-weight:500;color:var(--text-2);margin-bottom:6px;">Activity log</div>
+              <div class="log-box" id="log">
+                <span class="ll in">Ready — click Start enrichment to begin.</span>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="primary" id="btn-run" onclick="startEnrichment()" disabled>
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 1.5l7.5 4L2 9.5V1.5z" fill="currentColor"/></svg>
+                Start enrichment
+              </button>
+              <button id="btn-pause" onclick="togglePause()" disabled>
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none" id="pause-icon"><rect x="1.5" y="1.5" width="3" height="8" rx="1" fill="currentColor"/><rect x="6.5" y="1.5" width="3" height="8" rx="1" fill="currentColor"/></svg>
+                <span id="pause-label">Pause</span>
+              </button>
+              <button class="success" id="btn-dl" onclick="downloadResults()" disabled>
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v7M2.5 6l3 3 3-3M1 10h9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Download .xlsx
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-title">Live preview</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32px">#</th>
+                  <th style="width:160px">Company</th>
+                  <th style="width:130px">Vertical</th>
+                  <th style="width:140px">Sub-vertical</th>
+                  <th style="width:90px">Workforce</th>
+                  <th style="width:80px">HQ city</th>
+                  <th style="width:64px">Founded</th>
+                  <th style="width:110px">Revenue</th>
+                  <th style="width:68px">Status</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-run"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ── Panel: Results ── -->
+      <div class="panel" id="panel-results">
+
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-val" id="r-total">—</div><div class="stat-lbl">Total</div></div>
+          <div class="stat-card"><div class="stat-val g" id="r-done">—</div><div class="stat-lbl">Enriched</div></div>
+          <div class="stat-card"><div class="stat-val r" id="r-err">—</div><div class="stat-lbl">Errors</div></div>
+          <div class="stat-card"><div class="stat-val" id="r-pct">—</div><div class="stat-lbl">Success rate</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">All enriched results</span>
+            <button class="success" id="btn-dl2" onclick="downloadResults()" disabled>
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v7M2.5 6l3 3 3-3M1 10h9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download enriched Excel
+            </button>
+          </div>
+          <div class="tbl-wrap" style="max-height:360px">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32px">#</th>
+                  <th style="width:170px">Company</th>
+                  <th style="width:130px">Vertical</th>
+                  <th style="width:140px">Sub-vertical</th>
+                  <th style="width:90px">Workforce</th>
+                  <th style="width:80px">HQ city</th>
+                  <th style="width:64px">Founded</th>
+                  <th style="width:110px">Revenue</th>
+                  <th style="width:68px">Status</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-res"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<footer>
+  <span>Enricher — Indian company data enrichment tool</span>
+  <span>Calls api.anthropic.com · No data stored · Open source</span>
+</footer>
+
+<script>
+let companies = [], results = [], paused = false, running = false;
+let startTime = null, doneCount = 0, errCount = 0;
+
+const panelMeta = {
+  config: { title: 'Configure', sub: 'Set up your API key and upload your company list' },
+  run: { title: 'Run enrichment', sub: 'Monitor progress and live preview' },
+  results: { title: 'Review & export', sub: 'Review enriched data and download your file' }
+};
+
+function showPanel(p) {
+  ['config','run','results'].forEach(k => {
+    document.getElementById('panel-' + k).classList.toggle('active', k === p);
+    document.getElementById('si-' + k).classList.toggle('active', k === p);
+  });
+  document.getElementById('panel-title').textContent = panelMeta[p].title;
+  document.getElementById('panel-sub').textContent = panelMeta[p].sub;
+  document.getElementById('btn-next').style.display = p === 'config' ? '' : 'none';
+  if (p === 'run') syncTable('tbody-run');
+  if (p === 'results') { syncTable('tbody-res'); updateResultStats(); }
+}
+
+function goToRun() {
+  showPanel('run');
+  document.getElementById('d2').className = 'step-num active-dot';
+}
+
+function log(msg, cls = '') {
+  const el = document.getElementById('log');
+  const s = document.createElement('span');
+  s.className = 'll ' + cls;
+  s.textContent = new Date().toLocaleTimeString() + '  ' + msg + '\n';
+  el.appendChild(s);
+  el.scrollTop = el.scrollHeight;
+}
+
+function updateStats() {
+  const tot = companies.length;
+  document.getElementById('s-total').textContent = tot || '—';
+  document.getElementById('s-done').textContent = doneCount;
+  document.getElementById('s-err').textContent = errCount;
+  const done = doneCount + errCount;
+  const pct = tot ? Math.round(done / tot * 100) : 0;
+  document.getElementById('prog').style.width = pct + '%';
+  document.getElementById('pct-lbl').textContent = pct + '%';
+  const chip = document.getElementById('status-chip');
+  if (running && paused) { chip.textContent = 'Paused'; chip.className = 'status-chip paused'; }
+  else if (running) { chip.textContent = 'Running…'; chip.className = 'status-chip running'; }
+  else if (doneCount > 0 || errCount > 0) { chip.textContent = 'Complete'; chip.className = 'status-chip done'; }
+  else { chip.textContent = 'Not started'; chip.className = 'status-chip'; }
+  if (startTime && doneCount > 0) {
+    const elapsed = (Date.now() - startTime) / 1000;
+    const rate = doneCount / elapsed;
+    const rem = (tot - done) / rate;
+    const m = Math.floor(rem / 60), s = Math.round(rem % 60);
+    document.getElementById('s-eta').textContent = isFinite(rem) ? (m > 0 ? m + 'm ' + s + 's' : s + 's') : '—';
+  }
+}
+
+function updateResultStats() {
+  const tot = results.length;
+  const d = results.filter(r => r.status === 'done').length;
+  const er = results.filter(r => r.status === 'error').length;
+  document.getElementById('r-total').textContent = tot || '—';
+  document.getElementById('r-done').textContent = d || '—';
+  document.getElementById('r-err').textContent = er || '—';
+  document.getElementById('r-pct').textContent = tot ? Math.round(d / tot * 100) + '%' : '—';
+  document.getElementById('btn-dl2').disabled = d === 0;
+}
+
+// File handling
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      const key = Object.keys(rows[0] || {}).find(k => k.trim().toLowerCase() === 'company name');
+      if (!key) { alert('Could not find a "Company Name" column. Please check your file header.'); return; }
+      companies = rows.map((r, i) => ({ idx: i + 1, name: r[key], original: r }));
+      results = companies.map(c => ({ ...c, vertical: '', subVertical: '', workforce: '', hqCity: '', founded: '', revenueRange: '', sourcesNote: '', status: 'pending', errorMsg: '' }));
+      document.getElementById('end-row').value = companies.length;
+      document.getElementById('file-tag-wrap').innerHTML = `<div class="file-tag">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1"/><path d="M3 5h6M3 7h4" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+        ${file.name} &mdash; ${companies.length.toLocaleString()} companies loaded
+      </div>`;
+      checkReady();
+    } catch (err) { alert('Failed to parse file: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+document.getElementById('api-key').addEventListener('input', checkReady);
+function checkReady() {
+  const ok = document.getElementById('api-key').value.trim().startsWith('sk-') && companies.length > 0;
+  document.getElementById('btn-go').disabled = !ok;
+  document.getElementById('btn-run').disabled = !ok;
+  if (ok) document.getElementById('d2').className = 'step-num active-dot';
+}
+
+// Table rendering
+function rowHtml(r, prefix) {
+  const sc = r.status === 'done' ? 'bdg-done' : r.status === 'error' ? 'bdg-err' : r.status === 'running' ? 'bdg-run' : 'bdg-pend';
+  const sl = r.status === 'done' ? 'Done' : r.status === 'error' ? 'Error' : r.status === 'running' ? 'Running' : 'Pending';
+  return `<tr id="row-${prefix}-${r.idx}">
+    <td style="color:var(--text-3)">${r.idx}</td>
+    <td title="${r.name}">${r.name}</td>
+    <td>${r.vertical}</td>
+    <td>${r.subVertical}</td>
+    <td>${r.workforce}</td>
+    <td>${r.hqCity}</td>
+    <td>${r.founded}</td>
+    <td>${r.revenueRange}</td>
+    <td><span class="bdg ${sc}">${sl}</span></td>
+  </tr>`;
+}
+
+function syncTable(tbodyId) {
+  const tb = document.getElementById(tbodyId);
+  if (!tb) return;
+  tb.innerHTML = results.map(r => rowHtml(r, tbodyId)).join('');
+}
+
+function updateRow(r, tbodyId) {
+  const tr = document.getElementById('row-' + tbodyId + '-' + r.idx);
+  if (tr) tr.outerHTML = rowHtml(r, tbodyId);
+}
+
+// API call
+async function enrichCompany(name, apiKey) {
+  const prompt = `You are a business research assistant. Look up the following Indian company and return ONLY a JSON object (no markdown, no explanation, no text outside the JSON) with these exact keys:
+- vertical (e.g. "Information Technology", "FMCG", "Banking & Financial Services", "Pharmaceuticals")
+- subVertical (e.g. "IT Services & Consulting", "Cloud Computing", "Retail Banking")
+- workforceSize (number or string range like "50,000–60,000"; null if unknown)
+- hqCity (Indian city; null if unknown)
+- foundedYear (4-digit year as string; null if unknown)
+- revenueRange (e.g. "₹5,000–10,000 Cr" or "$1–5 Bn"; null if unknown)
+- sourcesNote (brief string like "LinkedIn, Wikipedia, company website")
+
+Company: ${name}
+
+Return ONLY valid JSON.`;
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 400,
+      tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error('API ' + res.status + ': ' + t.slice(0, 120));
+  }
+  const data = await res.json();
+  const txt = data.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  const s = txt.indexOf('{'), e = txt.lastIndexOf('}');
+  if (s === -1) throw new Error('No JSON returned');
+  return JSON.parse(txt.slice(s, e + 1));
+}
+
+// Main enrichment loop
+async function startEnrichment() {
+  if (running) return;
+  running = true; paused = false;
+  const apiKey = document.getElementById('api-key').value.trim();
+  const startRow = Math.max(1, parseInt(document.getElementById('start-row').value) || 1);
+  const endVal = document.getElementById('end-row').value.trim();
+  const endRow = endVal === 'all' ? companies.length : Math.min(parseInt(endVal) || companies.length, companies.length);
+  const conc = Math.min(5, Math.max(1, parseInt(document.getElementById('concurrency').value) || 3));
+
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-pause').disabled = false;
+  document.getElementById('btn-dl').disabled = true;
+  doneCount = 0; errCount = 0; startTime = Date.now();
+
+  const subset = results.slice(startRow - 1, endRow);
+  document.getElementById('tbody-run').innerHTML = subset.map(r => rowHtml(r, 'tbody-run')).join('');
+  updateStats();
+  log('Starting ' + subset.length + ' companies (rows ' + startRow + '–' + endRow + ', concurrency=' + conc + ')', 'in');
+
+  let i = 0;
+  const worker = async () => {
+    while (i < subset.length) {
+      while (paused) await new Promise(r => setTimeout(r, 300));
+      const item = subset[i++];
+      if (!item) break;
+      item.status = 'running';
+      updateRow(item, 'tbody-run');
+      try {
+        const info = await enrichCompany(item.name, apiKey);
+        item.vertical = info.vertical || '';
+        item.subVertical = info.subVertical || '';
+        item.workforce = info.workforceSize != null ? String(info.workforceSize) : '';
+        item.hqCity = info.hqCity || '';
+        item.founded = info.foundedYear || '';
+        item.revenueRange = info.revenueRange || '';
+        item.sourcesNote = info.sourcesNote || '';
+        item.status = 'done';
+        doneCount++;
+        log('✓ ' + item.name + ' → ' + item.vertical, 'ok');
+      } catch (err) {
+        item.status = 'error';
+        item.errorMsg = err.message;
+        errCount++;
+        log('✗ ' + item.name + ': ' + err.message, 'er');
+      }
+      updateRow(item, 'tbody-run');
+      updateStats();
+    }
+  };
+
+  await Promise.all(Array.from({ length: conc }, worker));
+
+  running = false;
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('btn-pause').disabled = true;
+  document.getElementById('btn-dl').disabled = doneCount === 0;
+  document.getElementById('d3').className = 'step-num done';
+  document.getElementById('d3').textContent = '✓';
+  log('Enrichment complete — ' + doneCount + ' enriched, ' + errCount + ' errors.', 'in');
+  updateStats();
+  updateResultStats();
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pause-label').textContent = paused ? 'Resume' : 'Pause';
+  document.getElementById('pause-icon').innerHTML = paused
+    ? '<path d="M2 1.5l7.5 4L2 9.5V1.5z" fill="currentColor"/>'
+    : '<rect x="1.5" y="1.5" width="3" height="8" rx="1" fill="currentColor"/><rect x="6.5" y="1.5" width="3" height="8" rx="1" fill="currentColor"/>';
+  log(paused ? 'Paused.' : 'Resumed.', 'in');
+  updateStats();
+}
+
+function downloadResults() {
+  if (!results.length) return;
+  const rows = results.map(r => ({
+    ...r.original,
+    'Business Vertical': r.vertical,
+    'Sub-Vertical': r.subVertical,
+    'Estimated Workforce Size': r.workforce,
+    'HQ City': r.hqCity,
+    'Founded Year': r.founded,
+    'Revenue Range': r.revenueRange,
+    'Data Source Note': r.sourcesNote,
+    'Enrichment Status': r.status
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Enriched Companies');
+  XLSX.writeFile(wb, 'enriched_companies.xlsx');
+  log('Downloaded enriched_companies.xlsx', 'ok');
+}
+</script>
+</body>
+</html>
